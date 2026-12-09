@@ -1,7 +1,11 @@
 'use client'
 
-import { FormEvent, useState } from 'react'
-import Image from 'next/image'
+import { FormEvent, useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth'
+import { addDoc, collection, doc, getDoc, serverTimestamp } from 'firebase/firestore'
+import { auth, db } from '@/lib/firebase'
 
 const TREATMENTS = [
   'Avaliação odontológica',
@@ -12,8 +16,6 @@ const TREATMENTS = [
 ]
 
 const YES_NO_UNKNOWN = ['Sim', 'Não', 'Não sabe']
-
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? ''
 
 function calculateAge(birthDate: string): number | null {
   if (!birthDate) return null
@@ -30,6 +32,12 @@ function calculateAge(birthDate: string): number | null {
   return age >= 0 ? age : null
 }
 
+function getLocalDateInputValue(): string {
+  const now = new Date()
+  const offset = now.getTimezoneOffset()
+  return new Date(now.getTime() - offset * 60_000).toISOString().slice(0, 10)
+}
+
 function formatDate(iso: string): string {
   if (!iso) return 'Não informado'
   const d = new Date(iso + 'T00:00:00')
@@ -38,6 +46,44 @@ function formatDate(iso: string): string {
 }
 
 export default function PatientForm() {
+  const router = useRouter()
+  const [user, setUser] = useState<User | null>(null)
+  const [checkingSession, setCheckingSession] = useState(true)
+  const [leaving, setLeaving] = useState(false)
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [formFeedback, setFormFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
+  const [whatsAppFallbackUrl, setWhatsAppFallbackUrl] = useState('')
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      if (!currentUser) {
+        router.replace('/acesso')
+        setCheckingSession(false)
+        return
+      }
+
+      setUser(currentUser)
+      void getDoc(doc(db, 'admins', currentUser.uid))
+        .then((adminDoc) => setIsAdmin(adminDoc.exists() && adminDoc.data().enabled === true))
+        .catch((error) => console.error('Não foi possível verificar perfil administrativo:', error))
+      setCheckingSession(false)
+    })
+
+    return unsubscribe
+  }, [router])
+
+  async function handleSignOut() {
+    setLeaving(true)
+    try {
+      await signOut(auth)
+      router.replace('/acesso')
+    } catch (error) {
+      console.error('Não foi possível encerrar a sessão:', error)
+      setLeaving(false)
+    }
+  }
+
   const [treatment, setTreatment] = useState('')
   const [birthDate, setBirthDate] = useState('')
   const [lastTreatmentCompleted, setLastTreatmentCompleted] = useState('')
@@ -49,104 +95,168 @@ export default function PatientForm() {
   const [hemorrhageHistory, setHemorrhageHistory] = useState('')
   const [infectiousDisease, setInfectiousDisease] = useState('')
   const [medicationAllergy, setMedicationAllergy] = useState('')
-  const [submitted, setSubmitted] = useState(false)
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!user || saving) return
 
-    if (!WHATSAPP_NUMBER) {
-      alert(
-        'O número de WhatsApp ainda não foi configurado. Defina NEXT_PUBLIC_WHATSAPP_NUMBER no arquivo .env.local.'
-      )
+    const formElement = event.currentTarget
+    if (!formElement.reportValidity()) return
+
+    const form = new FormData(formElement)
+    const values = Object.fromEntries(form.entries()) as Record<string, FormDataEntryValue>
+    const value = (key: string) => String(values[key] ?? '').trim()
+
+    let rawPhone = value('phone').replace(/\D/g, '')
+    if (rawPhone.length === 12 && rawPhone.startsWith('0')) rawPhone = rawPhone.slice(1)
+    const patientPhone = rawPhone.length === 10 || rawPhone.length === 11 ? `55${rawPhone}` : rawPhone
+    if (patientPhone.length < 12 || patientPhone.length > 15) {
+      setFormFeedback({ type: 'error', message: 'Informe um telefone válido do paciente, com DDD.' })
+      formElement.querySelector<HTMLInputElement>('input[name="phone"]')?.focus()
       return
     }
 
-    const form = new FormData(event.currentTarget)
-    const data = Object.fromEntries(form.entries())
-
-    const message = [
-      'NOVO PRÉ-ATENDIMENTO — DENTISCAN',
+    const appointmentDate = value('appointmentDate')
+    const appointmentTime = value('appointmentTime')
+    const dateLabel = new Date(`${appointmentDate}T00:00:00`).toLocaleDateString('pt-BR')
+    const whatsappMessage = [
+      `Olá, ${value('name')}!`,
       '',
-      `Tipo de tratamento: ${data.treatment || 'Não informado'}`,
-      `Nome: ${data.name || 'Não informado'}`,
-      `E-mail: ${data.email || 'Não informado'}`,
-      `Telefone: ${data.phone || 'Não informado'}`,
-      `Endereço: ${data.address || 'Não informado'}`,
-      `Data de nascimento: ${formatDate(String(data.birthDate || ''))}`,
-      `Idade: ${calculateAge(String(data.birthDate || '')) ?? 'Não informado'}`,
+      'Seu pré-atendimento na Dentiscan foi registrado.',
+      `Procedimento: ${value('treatment')}`,
+      `Data agendada: ${dateLabel}`,
+      `Horário: ${appointmentTime}`,
       '',
-      'HISTÓRICO CLÍNICO',
-      `Queixa principal: ${data.chiefComplaint || 'Não informado'}`,
-      `Último atendimento: ${data.lastTreatment || 'Não informado'}`,
-      `Último atendimento concluído: ${data.lastTreatmentCompleted || 'Não informado'}`,
-      `Está em tratamento médico? ${data.medicalTreatment || 'Não informado'}`,
-      `Toma algum medicamento? ${data.medication || 'Não informado'}`,
-      ...(data.medication === 'Sim'
-        ? [`Medicamento utilizado: ${data.medicationUsed || 'Não informado'}`]
-        : []),
-      `É diabético? ${data.diabetic || 'Não informado'}`,
-      `É cardiopata? ${data.cardiopath || 'Não informado'}`,
-      `É hipertenso? ${data.hypertensive || 'Não informado'}`,
-      `Histórico de hemorragia? ${data.hemorrhageHistory || 'Não informado'}`,
-      `Portador de doença infecto contagiosa? ${data.infectiousDisease || 'Não informado'}`,
-      ...(data.infectiousDisease === 'Sim'
-        ? [`Doença infecto contagiosa: ${data.infectiousDiseaseDetails || 'Não informado'}`]
-        : []),
-      `Possui alergia a algum medicamento? ${data.medicationAllergy || 'Não informado'}`,
-      ...(data.medicationAllergy === 'Sim'
-        ? [`Reação a medicamentos alérgicos: ${data.medicationAllergyReaction || 'Não informado'}`]
-        : []),
-      '',
-      'O paciente declarou ciência de que as informações serão utilizadas para o contato e pré-atendimento odontológico.',
+      'Em caso de necessidade de alteração, entre em contato com a clínica/profissional responsável.',
     ].join('\n')
+    const whatsappUrl = `https://wa.me/${patientPhone}?text=${encodeURIComponent(whatsappMessage)}`
+    // Abre uma aba durante o gesto do usuário para evitar bloqueio do navegador após a gravação assíncrona.
+    const whatsappWindow = window.open('about:blank', '_blank')
 
-    const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`
+    setSaving(true)
+    setFormFeedback(null)
+    setWhatsAppFallbackUrl('')
 
-    setSubmitted(true)
-    window.location.href = whatsappUrl
+    try {
+      await addDoc(collection(db, 'users', user.uid, 'patientIntakes'), {
+        ownerUid: user.uid,
+        ownerEmail: user.email ?? null,
+        patient: {
+          name: value('name'),
+          email: value('email'),
+          phone: value('phone'),
+          address: value('address'),
+          birthDate: value('birthDate'),
+        },
+        treatment: value('treatment'),
+        appointment: { date: appointmentDate, time: appointmentTime, status: 'scheduled' },
+        clinicalHistory: {
+          chiefComplaint: value('chiefComplaint'),
+          lastTreatment: value('lastTreatment'),
+          lastTreatmentCompleted: value('lastTreatmentCompleted'),
+          medicalTreatment: value('medicalTreatment'),
+          medication: value('medication'),
+          medicationUsed: value('medicationUsed'),
+          diabetic: value('diabetic'),
+          cardiopath: value('cardiopath'),
+          hypertensive: value('hypertensive'),
+          hemorrhageHistory: value('hemorrhageHistory'),
+          infectiousDisease: value('infectiousDisease'),
+          infectiousDiseaseDetails: value('infectiousDiseaseDetails'),
+          medicationAllergy: value('medicationAllergy'),
+          medicationAllergyReaction: value('medicationAllergyReaction'),
+        },
+        consentAccepted: form.get('consent') === 'on',
+        consentAcceptedAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+
+      if (whatsappWindow) {
+        whatsappWindow.location.href = whatsappUrl
+        setFormFeedback({ type: 'success', message: 'Ficha salva. A confirmação foi preparada no WhatsApp do paciente; revise e toque em Enviar na conversa.' })
+      } else {
+        setWhatsAppFallbackUrl(whatsappUrl)
+        setFormFeedback({ type: 'success', message: 'Ficha salva. O navegador bloqueou a abertura automática do WhatsApp; use o link abaixo para enviar a confirmação.' })
+      }
+    } catch (error) {
+      whatsappWindow?.close()
+      console.error('Erro ao salvar ficha de pré-atendimento:', error)
+      setFormFeedback({ type: 'error', message: 'Não foi possível salvar a ficha. Verifique sua conexão e as regras do Firestore.' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (checkingSession || !user) {
+    return <main className="dashboard-loading" aria-live="polite">Verificando sessão…</main>
   }
 
   return (
-    <main className="patient-page">
-      <header className="patient-header">
-        <div className="patient-nav">
-          <a href="/" className="brand" aria-label="Voltar para a página inicial">
-            <Image src="/logo.png" alt="Dentiscan" width={30} height={30} />
-            Dentiscan
-          </a>
-          <a href="/" className="patient-back">
-            Voltar ao início
-          </a>
-        </div>
-      </header>
+    <main className="dashboard-shell patient-dashboard-shell">
+      <aside className="dashboard-sidebar patient-dashboard-sidebar">
+        <Link href="/dashboard" className="dashboard-brand" aria-label="Dentiscan — início do painel">
+          <span className="dashboard-brand-mark">D</span>
+          <span>Dentiscan</span>
+        </Link>
 
-      <section className="patient-hero">
-        <div className="wrap patient-wrap">
-          <div className="patient-intro">
-            <span className="eyebrow">
-              <span className="dot" />
-              PRÉ-ATENDIMENTO
+        <div className="dashboard-sidebar-label">MENU PRINCIPAL</div>
+        <nav className="dashboard-nav" aria-label="Navegação principal">
+          <Link href="/dashboard" className="dashboard-nav-item">
+            <span aria-hidden="true">⌂</span> Início
+          </Link>
+          <Link href="/atendimento" className="dashboard-nav-item active" aria-current="page">
+            <span aria-hidden="true">＋</span> Pré-atendimento
+          </Link>
+          <Link href="/dashboard/pacientes" className="dashboard-nav-item">
+            <span aria-hidden="true">♧</span> Pacientes
+          </Link>
+          <Link href="/dashboard/assinatura" className="dashboard-nav-item">
+            <span aria-hidden="true">◈</span> Assinatura
+          </Link>
+          {isAdmin && (
+            <Link href="/dashboard/admin/assinaturas" className="dashboard-nav-item">
+              <span aria-hidden="true">⚙</span> Administração
+            </Link>
+          )}
+        </nav>
+
+        <div className="dashboard-sidebar-bottom">
+          <div className="dashboard-user">
+            <span className="dashboard-avatar">
+              {(user.displayName || user.email || 'D').charAt(0).toUpperCase()}
             </span>
-            <h1>
-              Vamos conhecer melhor <span>você.</span>
-            </h1>
-            <p>
-              Preencha os dados abaixo para anteciparmos algumas informações
-              importantes antes do atendimento. Ao finalizar, os dados serão
-              organizados em uma mensagem para envio pelo WhatsApp.
-            </p>
+            <span className="dashboard-user-info">
+              <strong>{user.displayName || 'Profissional'}</strong>
+              <small>{user.email}</small>
+            </span>
           </div>
+          <button className="dashboard-logout" type="button" onClick={handleSignOut} disabled={leaving}>
+            <span aria-hidden="true">↪</span> {leaving ? 'Saindo…' : 'Sair'}
+          </button>
+        </div>
+      </aside>
 
-          <div className="patient-signal" aria-hidden="true">
-            <span className="signal-line" />
-            <span className="signal-dot" />
-            <span className="mono">DENTISCAN / INTAKE</span>
+      <section className="dashboard-main patient-dashboard-main">
+        <header className="dashboard-topbar">
+          <div>
+            <p className="dashboard-eyebrow">ÁREA PROFISSIONAL</p>
+            <h1>Pré-atendimento</h1>
+          </div>
+          <div className="patient-topbar-actions">
+            <span className="dashboard-session"><i /> Sessão ativa</span>
+          </div>
+        </header>
+
+        <div className="patient-dashboard-heading">
+          <div>
+            <p className="dashboard-welcome-kicker">DENTISCAN / INTAKE</p>
+            <h2>Cadastro de pré-atendimento</h2>
+            <p>Organize as informações iniciais e o histórico clínico antes da consulta.</p>
           </div>
         </div>
-      </section>
 
-      <section className="patient-section">
-        <div className="wrap">
+        <section className="patient-section patient-dashboard-section">
+          <div className="patient-dashboard-wrap">
           <div className="patient-card">
             <div className="form-heading">
               <div>
@@ -156,7 +266,7 @@ export default function PatientForm() {
               <span className="required-note">* campos obrigatórios</span>
             </div>
 
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSave}>
               <div className="form-grid">
                 <label className="field field-full">
                   <span>Tipo de tratamento *</span>
@@ -222,7 +332,28 @@ export default function PatientForm() {
 
               <div className="form-heading form-heading-small">
                 <div>
-                  <span className="kicker">02 — HISTÓRICO CLÍNICO</span>
+                  <span className="kicker">02 — AGENDAMENTO</span>
+                  <h2>Data e horário do procedimento</h2>
+                </div>
+              </div>
+
+              <div className="form-grid">
+                <label className="field">
+                  <span>Data disponível *</span>
+                  <input name="appointmentDate" type="date" min={getLocalDateInputValue()} required />
+                </label>
+                <label className="field">
+                  <span>Horário disponível *</span>
+                  <input name="appointmentTime" type="time" required />
+                </label>
+                <p className="field-hint field-full">Selecione uma data e um horário previamente disponíveis na agenda do profissional.</p>
+              </div>
+
+              <div className="form-divider" />
+
+              <div className="form-heading form-heading-small">
+                <div>
+                  <span className="kicker">03 — HISTÓRICO CLÍNICO</span>
                   <h2>Informações clínicas</h2>
                 </div>
               </div>
@@ -439,9 +570,10 @@ export default function PatientForm() {
                 <span className="privacy-icon" aria-hidden="true">i</span>
                 <p>
                   <strong>Privacidade:</strong> as informações clínicas são dados
-                  pessoais sensíveis. Este formulário não armazena os dados em
-                  banco; ao enviar, eles serão colocados em uma mensagem do
-                  WhatsApp para continuidade do contato. Use somente informações
+                  pessoais sensíveis. Ao salvar, a ficha será armazenada no Firestore
+                  vinculada à sua conta, com regras de acesso restritas ao usuário
+                  autenticado. Ao enviar pelo WhatsApp, os dados serão compartilhados
+                  com o número informado pelo paciente. Use somente informações
                   necessárias para o pré-atendimento.
                 </p>
               </div>
@@ -454,26 +586,31 @@ export default function PatientForm() {
                 </span>
               </label>
 
+              {formFeedback && (
+                <p className={`patient-form-feedback ${formFeedback.type}`} role="status" aria-live="polite">
+                  {formFeedback.message}
+                </p>
+              )}
+              {whatsAppFallbackUrl && (
+                <p className="patient-form-whatsapp-fallback">
+                  <a href={whatsAppFallbackUrl} target="_blank" rel="noopener noreferrer">Abrir confirmação no WhatsApp</a>
+                </p>
+              )}
+
               <div className="form-actions">
-                <button type="submit" className="btn btn-primary" disabled={submitted}>
-                  {submitted ? 'Abrindo WhatsApp…' : 'Enviar pelo WhatsApp'}
-                  <span aria-hidden="true">→</span>
+                <button type="submit" className="btn btn-primary" disabled={saving}>
+                  {saving ? 'Salvando ficha…' : 'Salvar dados'}
+                  <span aria-hidden="true">✓</span>
                 </button>
                 <p>
-                  Você poderá revisar a mensagem no WhatsApp antes de concluir o envio.
+                  A ficha e o agendamento serão salvos na sua conta. Após salvar, a confirmação será preparada no WhatsApp informado pelo paciente.
                 </p>
               </div>
             </form>
           </div>
         </div>
       </section>
-
-      <footer className="patient-footer">
-        <div className="wrap patient-footer-wrap">
-          <span className="mono">DENTISCAN / PRÉ-ATENDIMENTO</span>
-          <a href="/">Voltar ao site principal</a>
-        </div>
-      </footer>
-    </main>
+    </section>
+  </main>
   )
 }

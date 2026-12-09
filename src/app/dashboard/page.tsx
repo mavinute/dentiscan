@@ -57,6 +57,9 @@ export default function DashboardPage() {
           <Link href="/dashboard" className="dashboard-nav-item active" aria-current="page">
             <span aria-hidden="true">⌂</span> Início
           </Link>
+          <Link href="/atendimento" className="dashboard-nav-item">
+            <span aria-hidden="true">＋</span> Pré-atendimento
+          </Link>
           <Link href="/dashboard/pacientes" className="dashboard-nav-item">
             <span aria-hidden="true">♧</span> Pacientes
           </Link>
