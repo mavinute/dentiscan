@@ -16,7 +16,7 @@ export default function HomePage() {
         <Hero />
         <About />
         <Formation />
-        <Cases />
+        {/* <Cases /> */}
         <Articles />
         {/* <Skills /> */}
         {/* <CtaBand /> */}

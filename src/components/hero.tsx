@@ -18,15 +18,15 @@ export default function Hero() {
           <p className="lead">
             Este é o espaço onde compartilho minha trajetória acadêmica e profissional, além de insights sobre odontologia e tecnologia aplicada à saúde bucal. Aqui você encontrará informações sobre minha formação, áreas de interesse e projetos em andamento.
           </p>
-          <div className="hero-actions">
-            {/* <a href="#casos" className="btn btn-primary">
+          {/* <div className="hero-actions">
+            <a href="#casos" className="btn btn-primary">
               Ver casos e produções
-            </a> */}
+            </a>
             <a href="https://api.whatsapp.com/message/BEOKJ7FBUSYEL1" className="btn btn-primary" target="_blank" rel="noopener noreferrer">
               Entrar em contato
             </a>
-          </div>
-          <div className="hero-facts">
+          </div> */}
+          {/* <div className="hero-facts">
             <div>
               <strong>6º</strong>
               <span>Período de Odontologia</span>
@@ -39,7 +39,7 @@ export default function Hero() {
               <strong>LAERO</strong>
               <span>Reabilitação Oral · Focus</span>
             </div>
-          </div>
+          </div> */}
         </Reveal>
 
         <Reveal className="scan-stage">
