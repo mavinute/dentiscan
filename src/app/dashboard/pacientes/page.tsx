@@ -5,10 +5,19 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth'
 import { auth, db } from '@/lib/firebase'
-import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore'
+import { collection, doc, getDoc, onSnapshot, query, where, runTransaction, serverTimestamp } from 'firebase/firestore'
 
-type Intake = { id: string; patient?: { name?: string; phone?: string }; treatment?: string; appointment?: { date?: string; time?: string; status?: string } }
+type Intake = { id: string; patient?: { name?: string; phone?: string; birthDate?: string }; treatment?: string; appointment?: { date?: string; time?: string; status?: string } }
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Fortaleza', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+
+function ageAt(birthDate: string | undefined, date: string): string {
+  if (!birthDate || !/^\d{4}-\d{2}-\d{2}$/.test(birthDate) || birthDate > date) return '—'
+  const birth = new Date(`${birthDate}T00:00:00Z`)
+  if (Number.isNaN(birth.getTime()) || birth.toISOString().slice(0, 10) !== birthDate) return '—'
+  const age = Number(date.slice(0, 4)) - Number(birthDate.slice(0, 4)) - (date.slice(5) < birthDate.slice(5) ? 1 : 0)
+  return `${age} anos`
+}
+const statusLabel = (status?: string) => ({ scheduled: 'Agendado', cancelled: 'Cancelado', canceled: 'Cancelado', completed: 'Concluído' } as Record<string, string>)[status ?? ''] || 'Não informado'
 
 export default function PatientsPage() {
   const router = useRouter()
@@ -17,6 +26,8 @@ export default function PatientsPage() {
   const [leaving, setLeaving] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
 
+  const [canceling, setCanceling] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<{ key: string; message: string; error: boolean } | null>(null)
   const [date, setDate] = useState(today)
   const [result, setResult] = useState<{ key: string; rows: Intake[]; error: string } | null>(null)
   const key = `${user?.uid ?? ''}:${date}`
@@ -33,6 +44,33 @@ export default function PatientsPage() {
       setResult({ key, rows: [], error: 'Não foi possível consultar os atendimentos. Verifique a conexão e as permissões do Firestore.' })
     })
   }, [user, date, key])
+
+  async function cancelAppointment(row: Intake) {
+    if (!user || canceling || row.appointment?.status !== 'scheduled') return
+    if (!window.confirm(`Cancelar o atendimento de ${row.patient?.name || 'este paciente'} por não comparecimento? A ficha será preservada.`)) return
+    setCanceling(row.id)
+    setFeedback(null)
+    try {
+      const ref = doc(db, 'users', user.uid, 'patientIntakes', row.id)
+      await runTransaction(db, async transaction => {
+        const snapshot = await transaction.get(ref)
+        if (!snapshot.exists() || snapshot.data().ownerUid !== user.uid || snapshot.data().appointment?.status !== 'scheduled') {
+          throw new Error('Agendamento não disponível para cancelamento.')
+        }
+        transaction.update(ref, {
+          'appointment.status': 'cancelled',
+          'appointment.cancelledAt': serverTimestamp(),
+          'appointment.cancellationReason': 'no_show',
+          updatedAt: serverTimestamp(),
+        })
+      })
+      setFeedback({ key, message: 'Atendimento cancelado. A ficha do paciente foi preservada.', error: false })
+    } catch {
+      setFeedback({ key, message: 'Não foi possível cancelar o atendimento. Verifique a conexão e o status atual.', error: true })
+    } finally {
+      setCanceling(null)
+    }
+  }
 
   function moveDay(offset: number) {
     const next = new Date(`${date}T12:00:00Z`)
@@ -90,6 +128,7 @@ export default function PatientsPage() {
           <Link href="/dashboard/pacientes" className="dashboard-nav-item active" aria-current="page">
             <span aria-hidden="true">♧</span> Pacientes
           </Link>
+          <Link href="/dashboard/radiologia" className="dashboard-nav-item"><span aria-hidden="true">▣</span> Radiologia Digital</Link>
           <Link href="/dashboard/assinatura" className="dashboard-nav-item">
             <span aria-hidden="true">◈</span> Assinatura
           </Link>
@@ -131,11 +170,19 @@ export default function PatientsPage() {
               <button type="button" onClick={() => setDate(today())}>Hoje</button>
             </div>
           </div>
-          <div aria-live="polite" className="agenda-count">{!current ? 'Carregando atendimentos…' : current.error ? 'Agenda indisponível' : `${current.rows.length} atendimento(s) registrado(s)`}</div>
+          <div aria-live="polite" className="agenda-count">{!current ? 'Carregando atendimentos…' : current.error ? 'Agenda indisponível' : `${current.rows.filter(r => r.appointment?.status === 'scheduled').length} agendado(s) · ${current.rows.filter(r => ['cancelled', 'canceled'].includes(r.appointment?.status ?? '')).length} cancelado(s) · ${current.rows.length} total`}</div>
+          {feedback?.key === key && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? 'agenda-error' : 'agenda-success'}>{feedback.message}</p>}
           {current?.error && <p role="alert" className="agenda-error">{current.error}</p>}
           {current && !current.error && (current.rows.length === 0 ? <p className="agenda-empty">Nenhum atendimento agendado para esta data.</p> :
-            <div className="agenda-table-wrap"><table className="agenda-table"><thead><tr><th>Horário</th><th>Paciente</th><th>Telefone</th><th>Procedimento</th><th>Situação</th></tr></thead><tbody>
-              {current.rows.map(row => <tr key={row.id}><td><strong>{row.appointment?.time || '—'}</strong></td><td>{row.patient?.name || '—'}</td><td>{row.patient?.phone || '—'}</td><td>{row.treatment || '—'}</td><td>{({ scheduled: 'Agendado', completed: 'Concluído', cancelled: 'Cancelado', canceled: 'Cancelado' } as Record<string,string>)[row.appointment?.status ?? ''] || 'Não informado'}</td></tr>)}
+            <div className="agenda-table-wrap"><table className="agenda-table"><thead><tr><th>Horário</th><th>Nome do paciente</th><th>Tipo de atendimento</th><th>Idade</th><th>Status</th><th>Ações</th></tr></thead><tbody>
+              {current.rows.map(row => <tr key={row.id}>
+                <td><strong>{row.appointment?.time || '—'}</strong></td>
+                <td>{row.patient?.name || '—'}</td>
+                <td>{row.treatment || '—'}</td>
+                <td>{ageAt(row.patient?.birthDate, date)}</td>
+                <td><span className={`agenda-status ${row.appointment?.status === 'scheduled' ? 'scheduled' : ['cancelled', 'canceled'].includes(row.appointment?.status ?? '') ? 'cancelled' : ''}`}>{statusLabel(row.appointment?.status)}</span></td>
+                <td>{['scheduled','completed'].includes(row.appointment?.status ?? '') && <Link className="agenda-new" href={`/dashboard/pacientes/${row.id}`}>{row.appointment?.status === 'completed' ? 'Consultar ficha' : 'Iniciar atendimento'}</Link>} {row.appointment?.status === 'scheduled' ? <button type="button" className="agenda-cancel" disabled={canceling !== null} onClick={() => void cancelAppointment(row)} aria-label={`Cancelar atendimento de ${row.patient?.name || 'paciente'}`}>{canceling === row.id ? 'Cancelando…' : 'Cancelar'}</button> : '—'}</td>
+              </tr>)}
             </tbody></table></div>)}
         </div>
       </section>

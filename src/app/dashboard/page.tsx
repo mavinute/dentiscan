@@ -63,6 +63,7 @@ export default function DashboardPage() {
           <Link href="/dashboard/pacientes" className="dashboard-nav-item">
             <span aria-hidden="true">♧</span> Pacientes
           </Link>
+          <Link href="/dashboard/radiologia" className="dashboard-nav-item"><span aria-hidden="true">▣</span> Radiologia Digital</Link>
           <Link href="/dashboard/assinatura" className="dashboard-nav-item">
             <span aria-hidden="true">◈</span> Assinatura
           </Link>
