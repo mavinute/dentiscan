@@ -1,11 +1,12 @@
 'use client'
+import { DashboardSidebar, DashboardTopbar } from '@/components/dashboard-layout'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { onAuthStateChanged, signOut, type User } from 'firebase/auth'
+import { onAuthStateChanged, type User } from 'firebase/auth'
 import { auth, db } from '@/lib/firebase'
-import { collection, doc, getDoc, onSnapshot, query, where, runTransaction, serverTimestamp } from 'firebase/firestore'
+import { collection, doc, onSnapshot, query, where, runTransaction, serverTimestamp } from 'firebase/firestore'
 
 type Intake = { id: string; patient?: { name?: string; phone?: string; birthDate?: string }; treatment?: string; appointment?: { date?: string; time?: string; status?: string } }
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Fortaleza', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
@@ -23,8 +24,6 @@ export default function PatientsPage() {
   const router = useRouter()
   const [user, setUser] = useState<User | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
-  const [leaving, setLeaving] = useState(false)
-  const [isAdmin, setIsAdmin] = useState(false)
 
   const [canceling, setCanceling] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<{ key: string; message: string; error: boolean } | null>(null)
@@ -86,24 +85,11 @@ export default function PatientsPage() {
         return
       }
       setUser(currentUser)
-      void getDoc(doc(db, 'admins', currentUser.uid)).then((adminDoc) => {
-        setIsAdmin(adminDoc.exists() && adminDoc.data().enabled === true)
-      }).catch((error) => console.error('Não foi possível verificar perfil administrativo:', error))
       setCheckingSession(false)
     })
     return unsubscribe
   }, [router])
 
-  async function handleSignOut() {
-    setLeaving(true)
-    try {
-      await signOut(auth)
-      router.replace('/acesso')
-    } catch (error) {
-      console.error('Não foi possível encerrar a sessão:', error)
-      setLeaving(false)
-    }
-  }
 
   if (checkingSession || !user) {
     return <main className="dashboard-loading" aria-live="polite">Verificando sessão…</main>
@@ -111,51 +97,10 @@ export default function PatientsPage() {
 
   return (
     <main className="dashboard-shell">
-      <aside className="dashboard-sidebar">
-        <Link href="/dashboard" className="dashboard-brand" aria-label="Dentiscan — início do painel">
-          <span className="dashboard-brand-mark">D</span>
-          <span>Dentiscan</span>
-        </Link>
-
-        <div className="dashboard-sidebar-label">MENU PRINCIPAL</div>
-        <nav className="dashboard-nav" aria-label="Navegação principal">
-          <Link href="/dashboard" className="dashboard-nav-item">
-            <span aria-hidden="true">⌂</span> Início
-          </Link>
-          <Link href="/atendimento" className="dashboard-nav-item">
-            <span aria-hidden="true">＋</span> Pré-atendimento
-          </Link>
-          <Link href="/dashboard/pacientes" className="dashboard-nav-item active" aria-current="page">
-            <span aria-hidden="true">♧</span> Pacientes
-          </Link>
-          <Link href="/dashboard/radiologia" className="dashboard-nav-item"><span aria-hidden="true">▣</span> Radiologia Digital</Link>
-          <Link href="/dashboard/assinatura" className="dashboard-nav-item">
-            <span aria-hidden="true">◈</span> Assinatura
-          </Link>
-          {isAdmin && <Link href="/dashboard/admin/assinaturas" className="dashboard-nav-item">
-            <span aria-hidden="true">⚙</span> Administração
-          </Link>}
-        </nav>
-
-        <div className="dashboard-sidebar-bottom">
-          <div className="dashboard-user">
-            <span className="dashboard-avatar">{(user.displayName || user.email || 'D').charAt(0).toUpperCase()}</span>
-            <span className="dashboard-user-info">
-              <strong>{user.displayName || 'Profissional'}</strong>
-              <small>{user.email}</small>
-            </span>
-          </div>
-          <button className="dashboard-logout" type="button" onClick={handleSignOut} disabled={leaving}>
-            <span aria-hidden="true">↪</span> {leaving ? 'Saindo…' : 'Sair'}
-          </button>
-        </div>
-      </aside>
+      <DashboardSidebar user={user}/>
 
       <section className="dashboard-main">
-        <header className="dashboard-topbar">
-          <div><p className="dashboard-eyebrow">ÁREA PROFISSIONAL</p><h1>Pacientes</h1></div>
-          <span className="dashboard-session"><i /> Sessão ativa</span>
-        </header>
+        <DashboardTopbar title="Pacientes"/>
         <div className="agenda-heading">
           <div><h2>Agenda de atendimentos</h2><p>Consulte os pacientes agendados por dia.</p></div>
           <Link className="agenda-new" href="/atendimento">+ Novo atendimento</Link>

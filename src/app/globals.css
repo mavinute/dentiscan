@@ -1844,3 +1844,63 @@ footer {
 .radio-validation{padding:12px 16px;border:1px solid #cbd8db;border-radius:8px;font-size:13px;color:#304850;background:#f6faf9}.radio-validation ul{margin:6px 0 0;padding-left:20px}.radio-validation p{margin:0}
 
 .radio-report-image{margin:12px 0;break-inside:avoid}.radio-report-image img{display:block;width:auto;max-width:100%;max-height:360px;object-fit:contain;margin:auto}.radio-report-image figcaption{font-size:12px;text-align:center;margin-top:8px}@media print{.radio-report-image img{max-height:95mm;max-width:100%;print-color-adjust:exact;-webkit-print-color-adjust:exact}.radio-report-image{break-inside:avoid}}
+
+/* Shared professional workspace: scoped away from public pages. */
+.dashboard-shell {
+  --workspace-font: Arial, Helvetica, sans-serif;
+  --workspace-gutter: clamp(24px, 3vw, 40px);
+  --workspace-top: 28px;
+  --workspace-gap: 24px;
+  font-family: var(--workspace-font);
+  font-size: 14px;
+  line-height: 1.5;
+  grid-template-columns: 260px minmax(0, 1fr);
+}
+.dashboard-shell h1, .dashboard-shell h2, .dashboard-shell h3,
+.dashboard-shell button, .dashboard-shell input, .dashboard-shell select, .dashboard-shell textarea { font-family: var(--workspace-font); }
+.dashboard-shell header { position: static; inset: auto; z-index: auto; backdrop-filter: none; background: transparent; border: 0; box-shadow: none; }
+.dashboard-shell section { padding: 0; }
+.dashboard-shell .dashboard-main { padding: var(--workspace-top) var(--workspace-gutter) 40px; min-width: 0; }
+.dashboard-shell .dashboard-sidebar { padding: var(--workspace-top) 18px 20px; height: 100dvh; overflow-y: auto; align-self: start; }
+.dashboard-shell .dashboard-brand { font-family: var(--workspace-font); padding: 0 10px 28px; }
+.dashboard-shell .dashboard-sidebar-label { font: 600 11px var(--workspace-font); letter-spacing: .08em; }
+.dashboard-shell .dashboard-nav { max-width: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.dashboard-shell .dashboard-nav-item { font-size: 14px; min-height: 44px; }
+.dashboard-shell .dashboard-user-info strong { font-size: 13px; }
+.dashboard-shell .dashboard-user-info small { font-size: 11px; }
+.dashboard-shell .dashboard-logout { font: 600 13px var(--workspace-font); }
+.dashboard-shell .dashboard-topbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 0 0 20px; margin: 0 0 var(--workspace-gap); border-bottom: 1px solid #e4ebeb; }
+.dashboard-shell .dashboard-topbar h1 { font: 700 28px/1.2 var(--workspace-font); letter-spacing: -.02em; }
+.dashboard-shell .dashboard-eyebrow, .dashboard-shell .dashboard-welcome-kicker { font: 600 11px/1.4 var(--workspace-font); letter-spacing: .08em; margin: 0 0 6px; }
+.dashboard-shell .dashboard-session { font-size: 12px; white-space: nowrap; }
+.dashboard-shell .dashboard-welcome, .dashboard-shell .agenda-heading, .dashboard-shell .patient-dashboard-heading { margin-top: 0; }
+.dashboard-shell .dashboard-welcome h2, .dashboard-shell .patient-dashboard-heading h2 { font: 700 24px/1.3 var(--workspace-font); }
+.dashboard-shell .dashboard-description { color: #536b75; margin: 0 0 20px; }
+.dashboard-shell .dashboard-description p { margin: 0; }
+.dashboard-shell .subscription-container { width: 100%; max-width: 1000px; margin: 0; }
+.dashboard-shell .subscription-plan-card, .dashboard-shell .subscription-information { padding: 24px; }
+.dashboard-shell .clinical { margin: 0; padding: 0; max-width: none; background: transparent; min-width: 0; }
+.dashboard-shell .clinical-header { background: #fff; border: 1px solid #dce7e9; }
+.dashboard-shell .clinical-header h2 { font-size: 24px; color: #123e52; }
+.dashboard-shell .radio { display: block; }
+.dashboard-shell .radio-report { margin-top: 24px; }
+.dashboard-shell .dashboard-nav-item:focus-visible, .dashboard-shell .dashboard-logout:focus-visible { outline: 2px solid #a4eee5; outline-offset: 2px; }
+@media (max-width: 900px) { .dashboard-shell .admin-subscription-controls { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 700px) {
+  .dashboard-shell { grid-template-columns: minmax(0,1fr); --workspace-top: 20px; --workspace-gutter: 16px; --workspace-gap: 20px; }
+  .dashboard-shell .dashboard-sidebar { position: relative; height: auto; max-height: none; padding: 16px; overflow: visible; }
+  .dashboard-shell .dashboard-brand { padding: 0 5px 12px; }
+  .dashboard-shell .dashboard-nav { display: flex; overflow-x: auto; padding: 3px; margin: 0 0 10px; }
+  .dashboard-shell .dashboard-nav-item { flex: 0 0 auto; white-space: nowrap; font-size: 13px; }
+  .dashboard-shell .dashboard-sidebar-bottom { display: flex; justify-content: space-between; gap: 10px; }
+  .dashboard-shell .dashboard-user { min-width: 0; }
+  .dashboard-shell .dashboard-logout { width: auto; flex: 0 0 auto; }
+  .dashboard-shell .dashboard-topbar h1 { font-size: 24px; }
+  .dashboard-shell .subscription-plan-card, .dashboard-shell .subscription-information { padding: 16px; }
+}
+@media print {
+  .dashboard-shell.radio-shell { display: block !important; }
+  .radio-shell .dashboard-topbar, .radio-shell .dashboard-sidebar { display: none !important; }
+  .radio-shell .dashboard-main { padding: 0 !important; }
+  .radio-shell .radio-report { margin: 0; }
+}

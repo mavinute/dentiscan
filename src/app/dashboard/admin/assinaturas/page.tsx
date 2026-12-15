@@ -1,7 +1,7 @@
 'use client'
+import { DashboardLayout } from '@/components/dashboard-layout'
 
 import { useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
@@ -141,26 +141,22 @@ export default function AdminSubscriptionsPage() {
   if (checking) return <main className="subscription-loading">Verificando acesso administrativo…</main>
   if (!user) return <main className="subscription-loading">Redirecionando…</main>
   if (!authorized) return (
-    <main className="subscription-page">
+    <DashboardLayout user={user} title="Administração de assinaturas">
       <div className="subscription-container">
-        <Link href="/dashboard" className="subscription-back">← Voltar ao painel</Link>
+        
         <section className="subscription-plan-card">
           <h1>Acesso restrito</h1>
           <p>Esta área é exclusiva para administradores autorizados do Dentiscan.</p>
         </section>
       </div>
-    </main>
+    </DashboardLayout>
   )
 
   return (
-    <main className="subscription-page admin-subscriptions-page">
+    <DashboardLayout user={user} title="Administração de assinaturas">
       <div className="subscription-container">
-        <Link href="/dashboard" className="subscription-back">← Voltar ao painel</Link>
-        <header className="subscription-heading">
-          <span className="subscription-eyebrow">DENTISCAN · ADMINISTRAÇÃO</span>
-          <h1>Assinaturas</h1>
-          <p>Confira os pagamentos no painel PagBank antes de alterar qualquer situação nesta tela. Pix exige conferência a cada mensalidade.</p>
-        </header>
+        
+        <div className="dashboard-description"><p>Confira os pagamentos no painel PagBank antes de alterar qualquer situação nesta tela. Pix exige conferência a cada mensalidade.</p></div>
 
         <section className="admin-summary-grid">
           <div><strong>{rows.length}</strong><span>Solicitações</span></div>
@@ -211,6 +207,6 @@ export default function AdminSubscriptionsPage() {
         </section>
         <p className="admin-warning">A alteração nesta tela atualiza somente o acesso no Dentiscan. Ela não confirma transações nem cancela cobranças no PagBank. Para Pix, confira cada pagamento antes de renovar a validade; para cartão, gerencie a recorrência no painel PagBank.</p>
       </div>
-    </main>
+    </DashboardLayout>
   )
 }

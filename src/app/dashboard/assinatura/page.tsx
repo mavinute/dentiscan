@@ -1,8 +1,8 @@
 'use client'
+import { DashboardLayout } from '@/components/dashboard-layout'
 
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
   doc,
@@ -153,15 +153,11 @@ export default function SubscriptionPage() {
   if (!user) return <main className="subscription-loading">Redirecionando para o acesso…</main>
 
   return (
-    <main className="subscription-page">
+    <DashboardLayout user={user} title="Assinatura">
       <div className="subscription-container">
-        <Link href="/dashboard" className="subscription-back">← Voltar ao painel</Link>
+        
 
-        <header className="subscription-heading">
-          <span className="subscription-eyebrow">DENTISCAN · ÁREA PROFISSIONAL</span>
-          <h1>Assinatura</h1>
-          <p>Escolha como deseja pagar seu plano mensal.</p>
-        </header>
+        <div className="dashboard-description"><p>Escolha como deseja pagar seu plano mensal.</p></div>
 
         <section className="subscription-plan-card">
           <div className="subscription-plan-topline">
@@ -259,6 +255,6 @@ export default function SubscriptionPage() {
           <p>Para conta Pessoa Física, o link recorrente do PagBank é limitado a cartão de crédito. O Pix é oferecido por um link de pagamento avulso, com renovação mensal manual.</p>
         </section>
       </div>
-    </main>
+    </DashboardLayout>
   )
 }
