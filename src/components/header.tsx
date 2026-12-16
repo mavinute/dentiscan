@@ -5,8 +5,8 @@ import Image from 'next/image'
 
 const NAV_LINKS = [
   { label: 'Sobre', href: '/sobre-mim' },
-  { label: 'Formação', href: '#formacao' },
-  { label: 'Casos', href: '#casos' },
+  // { label: 'Formação', href: '#formacao' },
+  // { label: 'Casos', href: '#casos' },
   { label: 'Artigos', href: '#artigos' },
   // { label: 'Habilidades', href: '#habilidades' },
   // { label: 'Loja', href: '/loja' },
@@ -35,9 +35,9 @@ export default function Header() {
               {link.label}
             </a>
           ))}
-          <a href="/atendimento" className="nav-cta" style={{ padding: 10 }}>
+          {/* <a href="/atendimento" className="nav-cta" style={{ padding: 10 }}>
             Pré-atendimento
-          </a>
+          </a> */}
           <a href="/acesso" className="nav-cta nav-cta-access" style={{ padding: 10 }}>
             Área profissional
           </a>

@@ -21,14 +21,11 @@ export default function About() {
             <span className="kicker">SOBRE</span>
             <h2>Odontologia e tecnologia, na mesma direção.</h2>
             <p style={{ color: 'var(--ink-soft)', marginTop: 16, fontSize: 16 }}>
-              Este é o espaço onde compartilho minha trajetória acadêmica e profissional, além de insights sobre odontologia, radiologia e tecnologia aplicada à saúde bucal. Aqui você encontrará informações sobre minha formação, áreas de interesse e projetos em andamento.
+                Matheus Vinute Ribeiro é formado em Computação, desenvolvedor Full Stack e acadêmico de Odontologia. Idealizador e desenvolvedor do Dentiscan, uniu seus conhecimentos em tecnologia, inteligência artificial e odontologia para criar uma plataforma que auxilia cirurgiões dentistas na gestão de pacientes, organização de atendimentos e suporte ao diagnóstico clínico.
             </p>
             <ul className="fact-list">
               <li>
                 <b>Formação</b> Graduando em Odontologia — 6º período
-              </li>
-              <li>
-                <b>Área de interesse</b> Radiologia odontológica e reabilitação oral
               </li>
               <li>
                 <b>Ligas acadêmicas</b> LAIO (UFPI) e LAERO Focus (Focus Educacional)

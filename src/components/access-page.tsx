@@ -306,7 +306,7 @@ export default function AccessPage() {
             <div className="access-benefit-icon" aria-hidden="true">⌖</div>
             <div><strong>Cadastro de endereço facilitado</strong><span>Consulte o CEP para preencher automaticamente os dados disponíveis.</span></div>
           </div>
-          <p className="access-note">Sua conta e seus dados profissionais são armazenados com segurança no Firebase.</p>
+          {/* <p className="access-note">Sua conta e seus dados profissionais são armazenados com segurança no Firebase.</p> */}
           <div className="access-decor access-decor-one" />
           <div className="access-decor access-decor-two" />
         </aside>
@@ -376,10 +376,10 @@ export default function AccessPage() {
               <label className="access-privacy-check"><input type="checkbox" checked={registration.acceptPrivacy} onChange={(e) => updateRegistration('acceptPrivacy', e.target.checked)} required /><span>Li e concordo com o aviso de privacidade e autorizo o tratamento dos dados necessários para a gestão do meu perfil profissional.</span></label>
               <button className="access-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Criando conta…' : 'Criar conta profissional'} <span aria-hidden="true">→</span></button>
               <p className="access-switch-copy">Já tem cadastro? <button type="button" onClick={() => changeMode('login')}>Entrar na conta</button></p>
-              <p className="access-form-footnote">A autenticação é realizada pelo Firebase Authentication e os dados profissionais são salvos no Firestore.</p>
+              {/* <p className="access-form-footnote">A autenticação é realizada pelo Firebase Authentication e os dados profissionais são salvos no Firestore.</p> */}
             </form>
           )}
-          <div className="access-panel-footer"><span className="access-footer-mark">D</span><span>Odontologia, ciência e tecnologia.</span><span className="access-footer-secure">◈ Firebase Authentication + Firestore</span></div>
+          {/* <div className="access-panel-footer"><span className="access-footer-mark">D</span><span>Odontologia, ciência e tecnologia.</span><span className="access-footer-secure">◈ Firebase Authentication + Firestore</span></div> */}
         </section>
       </div>
     </main>

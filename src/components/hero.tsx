@@ -7,16 +7,16 @@ export default function Hero() {
     <section className="hero" id="top">
       <div className="wrap">
         <Reveal>
-          <span className="eyebrow">
+          {/* <span className="eyebrow">
             <span className="dot" /> PORTFÓLIO CLÍNICO-ACADÊMICO
-          </span>
+          </span> */}
           <h1 className="hero-title">
             Da imagem ao
             <br />
             <span className="grad">sorriso reabilitado.</span>
           </h1>
           <p className="lead">
-            Este é o espaço onde compartilho minha trajetória acadêmica e profissional, além de insights sobre odontologia e tecnologia aplicada à saúde bucal. Aqui você encontrará informações sobre minha formação, áreas de interesse e projetos em andamento.
+             O Dentiscan, uma plataforma digital desenvolvida especialmente para auxiliar profissionais de odontologia, desde o agendamento da primeira consulta até o acompanhamento e diagnóstico de casos odontológicos. 
           </p>
           {/* <div className="hero-actions">
             <a href="#casos" className="btn btn-primary">
