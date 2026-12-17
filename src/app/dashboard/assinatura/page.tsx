@@ -31,7 +31,7 @@ type SubscriptionRecord = {
 }
 
 const RECURRING_CARD_URL = process.env.NEXT_PUBLIC_PAGBANK_RECURRING_URL ?? ''
-const ONE_TIME_PIX_URL = process.env.NEXT_PUBLIC_PAGBANK_PIX_URL ?? ''
+const WHATSAPP_NUMBER = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '').replace(/\D/g, '')
 const PRICE_CENTS = Number(process.env.NEXT_PUBLIC_DENTISCAN_MONTHLY_PRICE_CENTS ?? '0')
 
 function formatPrice(cents: number) {
@@ -58,9 +58,9 @@ export default function SubscriptionPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
-  const selectedPaymentUrl = paymentMethod === 'pix' ? ONE_TIME_PIX_URL : RECURRING_CARD_URL
+  const selectedPaymentUrl = RECURRING_CARD_URL
   const configurationReady = Number.isInteger(PRICE_CENTS) && PRICE_CENTS > 0
-    && Boolean(selectedPaymentUrl)
+    && (paymentMethod === 'pix' ? PRICE_CENTS === 2990 && /^55\d{10,11}$/.test(WHATSAPP_NUMBER) : Boolean(selectedPaymentUrl))
   const canStart = configurationReady && (!subscription
     || ['pending_payment', 'canceled', 'expired', 'past_due'].includes(subscription.status))
 
@@ -105,6 +105,9 @@ export default function SubscriptionPage() {
 
   async function startSubscription() {
     if (!user || !configurationReady || !canStart) return
+    // Abre a conversa durante o clique para evitar bloqueio de pop-up.
+    const receiptWindow = paymentMethod === 'pix' ? window.open('about:blank', '_blank') : null
+    if (receiptWindow) receiptWindow.opener = null
     setSubmitting(true)
     setError('')
 
@@ -141,8 +144,17 @@ export default function SubscriptionPage() {
 
       // A confirmação não é inferida pelo retorno do checkout. O administrador
       // confere a transação no PagBank antes de ativar o acesso no Firestore.
-      window.location.assign(selectedPaymentUrl)
+      if (paymentMethod === 'pix') {
+        const message = `Olá! Segue o comprovante do Pix de R$ 29,90 da assinatura Dentiscan. E-mail: ${user.email ?? ''}.`
+        const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`
+        if (receiptWindow) receiptWindow.location.href = url
+        else window.location.assign(url)
+        setSubmitting(false)
+      } else {
+        window.location.assign(selectedPaymentUrl)
+      }
     } catch (startError) {
+      receiptWindow?.close()
       console.error('Não foi possível registrar a solicitação de assinatura:', startError)
       setError('Não foi possível iniciar o pagamento. Confira as regras do Firestore e tente novamente.')
       setSubmitting(false)
@@ -218,7 +230,7 @@ export default function SubscriptionPage() {
 
           {paymentMethod === 'pix' && subscription?.status !== 'active' && (
             <div className="subscription-feedback info">
-              No Pix, cada mensalidade é paga individualmente. Após o pagamento, envie/aguarde a conferência do comprovante. A renovação não é automática.
+              Escaneie o QR Code no aplicativo do seu banco, confira o destinatário e o valor de R$ 29,90. Depois, envie o comprovante pelo WhatsApp. A renovação não é automática.
             </div>
           )}
           {paymentMethod === 'credit_card' && subscription?.status !== 'active' && (
@@ -229,30 +241,30 @@ export default function SubscriptionPage() {
 
           {!configurationReady && subscription?.status !== 'active' && (
             <div className="subscription-feedback warning">
-              Esta forma de pagamento ainda não está configurada. O administrador precisa cadastrar o link correspondente e o preço mensal nas variáveis de ambiente.
+              Esta forma de pagamento ainda não está configurada. O administrador precisa conferir o preço mensal e a configuração do WhatsApp ou do link de cartão.
             </div>
           )}
 
+          {paymentMethod === 'pix' && subscription?.status !== 'active' && (
+            <div className="subscription-pix-panel">
+              <strong>Pagamento via Pix — R$ 29,90</strong>
+              {/* Imagem original fornecida pelo administrador, sem alteração do QR Code. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/pix-dentiscan.webp" alt="QR Code Pix para mensalidade Dentiscan de R$ 29,90" width={217} height={213} />
+              <button className="subscription-primary-button subscription-whatsapp-button" type="button" onClick={() => void startSubscription()} disabled={!canStart || submitting}>
+                {submitting ? 'Registrando solicitação…' : 'Enviar comprovante pelo WhatsApp'}
+              </button>
+              <small>Após abrir a conversa, anexe o comprovante manualmente. A ativação depende da conferência do pagamento.</small>
+            </div>
+          )}
           {error && <div className="subscription-feedback error" role="alert">{error}</div>}
 
           {subscription?.status !== 'active' && (
             <button className="subscription-primary-button" type="button" onClick={() => void startSubscription()} disabled={!canStart || submitting}>
-              {submitting ? 'Preparando pagamento…' : paymentMethod === 'pix' ? 'Pagar mensalidade com Pix' : 'Continuar com cartão'}
+              {submitting ? 'Preparando pagamento…' : 'Continuar com cartão'}
               {!submitting && <span aria-hidden="true">→</span>}
             </button>
           )}
-          <p className="subscription-secure-note">O pagamento acontece no ambiente seguro do PagBank. O Dentiscan não armazena dados bancários ou de cartão.</p>
-        </section>
-
-        <section className="subscription-information">
-          <h3>Como funciona o pagamento?</h3>
-          <ol>
-            <li><strong>Cartão:</strong> a contratação é feita pelo link recorrente do PagBank, com cobrança mensal automática conforme as condições do link.</li>
-            <li><strong>Pix:</strong> a contratação usa um link de pagamento comum com Pix habilitado. Cada mensalidade exige um novo pagamento; não é uma cobrança recorrente automática.</li>
-            <li>O Dentiscan registra a solicitação como pendente.</li>
-            <li>A equipe confere o pagamento no painel PagBank e atualiza a assinatura para liberar ou renovar o acesso.</li>
-          </ol>
-          <p>Para conta Pessoa Física, o link recorrente do PagBank é limitado a cartão de crédito. O Pix é oferecido por um link de pagamento avulso, com renovação mensal manual.</p>
         </section>
       </div>
     </DashboardLayout>
