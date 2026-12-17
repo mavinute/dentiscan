@@ -7,8 +7,7 @@ import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
   doc,
   onSnapshot,
-  setDoc,
-  updateDoc,
+  runTransaction,
   serverTimestamp,
   type Timestamp,
 } from 'firebase/firestore'
@@ -30,9 +29,10 @@ type SubscriptionRecord = {
   adminNote?: string
 }
 
-const RECURRING_CARD_URL = process.env.NEXT_PUBLIC_PAGBANK_RECURRING_URL ?? ''
+const RECURRING_CARD_URL = (process.env.NEXT_PUBLIC_PAGBANK_RECURRING_URL ?? '').trim()
 const WHATSAPP_NUMBER = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '').replace(/\D/g, '')
-const PRICE_CENTS = Number(process.env.NEXT_PUBLIC_DENTISCAN_MONTHLY_PRICE_CENTS ?? '0')
+// Valor fixo do QR Code fornecido para este plano. O Firestore valida o mesmo valor.
+const PRICE_CENTS = 2990
 
 function formatPrice(cents: number) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100)
@@ -57,18 +57,30 @@ export default function SubscriptionPage() {
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [readError, setReadError] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const [receiptFallback, setReceiptFallback] = useState(false)
 
-  const selectedPaymentUrl = RECURRING_CARD_URL
-  const configurationReady = Number.isInteger(PRICE_CENTS) && PRICE_CENTS > 0
-    && (paymentMethod === 'pix' ? PRICE_CENTS === 2990 && /^55\d{10,11}$/.test(WHATSAPP_NUMBER) : Boolean(selectedPaymentUrl))
-  const canStart = configurationReady && (!subscription
+  const whatsappReady = /^55\d{10,11}$/.test(WHATSAPP_NUMBER)
+  const configurationReady = paymentMethod === 'pix'
+    ? whatsappReady
+    : /^https:\/\//i.test(RECURRING_CARD_URL)
+  const canStart = configurationReady && !readError && (!subscription
     || ['pending_payment', 'canceled', 'expired', 'past_due'].includes(subscription.status))
+  const receiptUrl = user && whatsappReady
+    ? 'https://wa.me/' + WHATSAPP_NUMBER + '?text=' + encodeURIComponent(
+        'Olá! Segue o comprovante do Pix de R$ 29,90 da assinatura Dentiscan. E-mail: ' + (user.email ?? '') + '.')
+    : ''
 
   useEffect(() => {
     let unsubscribeSubscription: (() => void) | undefined
     const unsubscribeAuth = onAuthStateChanged(auth, (currentUser) => {
       unsubscribeSubscription?.()
       setUser(currentUser)
+      setSubscription(null)
+      setReadError(false)
+      setError('')
+      setReceiptFallback(false)
       if (!currentUser) {
         setLoading(false)
         router.replace('/acesso')
@@ -81,12 +93,12 @@ export default function SubscriptionPage() {
         (snapshot) => {
           const record = snapshot.exists() ? snapshot.data() as SubscriptionRecord : null
           setSubscription(record)
-          if (record?.paymentMethod) setPaymentMethod(record.paymentMethod)
           setLoading(false)
         },
         (snapshotError) => {
           console.error('Falha ao consultar assinatura:', snapshotError)
-          setError('Não foi possível consultar sua assinatura. Verifique sua conexão e as regras do Firestore.')
+          setReadError(true)
+          setError('Não foi possível consultar sua assinatura. Verifique a conexão e as regras do Firestore.')
           setLoading(false)
         },
       )
@@ -96,7 +108,7 @@ export default function SubscriptionPage() {
       unsubscribeAuth()
       unsubscribeSubscription?.()
     }
-  }, [router])
+  }, [router, retry])
 
   const currentPeriodEnd = useMemo(() => {
     if (!subscription?.currentPeriodEnd) return null
@@ -104,12 +116,13 @@ export default function SubscriptionPage() {
   }, [subscription])
 
   async function startSubscription() {
-    if (!user || !configurationReady || !canStart) return
+    if (!user || !canStart || submitting) return
     // Abre a conversa durante o clique para evitar bloqueio de pop-up.
     const receiptWindow = paymentMethod === 'pix' ? window.open('about:blank', '_blank') : null
     if (receiptWindow) receiptWindow.opener = null
     setSubmitting(true)
     setError('')
+    setReceiptFallback(false)
 
     const provider: SubscriptionProvider = paymentMethod === 'pix'
       ? 'pagbank_pix_link'
@@ -117,46 +130,46 @@ export default function SubscriptionPage() {
 
     try {
       const subscriptionRef = doc(db, 'subscriptions', user.uid)
-      const payload = {
-        uid: user.uid,
-        email: user.email ?? '',
-        planId: 'monthly' as const,
-        provider,
-        paymentMethod,
-        status: 'pending_payment' as const,
-        amountCents: PRICE_CENTS,
-      }
+      // A transação evita sobrescrever uma assinatura ativada em outra sessão.
+      await runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(subscriptionRef)
+        if (!snapshot.exists()) {
+          transaction.set(subscriptionRef, {
+            uid: user.uid,
+            email: user.email ?? '',
+            planId: 'monthly',
+            provider,
+            paymentMethod,
+            status: 'pending_payment',
+            amountCents: PRICE_CENTS,
+            createdAt: serverTimestamp(),
+          })
+        } else {
+          if (!['pending_payment', 'canceled', 'expired', 'past_due'].includes(snapshot.data().status)) {
+            throw new Error('O status atual não permite uma nova contratação.')
+          }
+          transaction.update(subscriptionRef, {
+            provider,
+            paymentMethod,
+            status: 'pending_payment',
+            amountCents: PRICE_CENTS,
+            updatedAt: serverTimestamp(),
+          })
+        }
+      })
 
-      if (!subscription) {
-        await setDoc(subscriptionRef, {
-          ...payload,
-          createdAt: serverTimestamp(),
-        })
-      } else {
-        await updateDoc(subscriptionRef, {
-          provider,
-          paymentMethod,
-          status: 'pending_payment',
-          amountCents: PRICE_CENTS,
-          updatedAt: serverTimestamp(),
-        })
-      }
-
-      // A confirmação não é inferida pelo retorno do checkout. O administrador
-      // confere a transação no PagBank antes de ativar o acesso no Firestore.
       if (paymentMethod === 'pix') {
-        const message = `Olá! Segue o comprovante do Pix de R$ 29,90 da assinatura Dentiscan. E-mail: ${user.email ?? ''}.`
-        const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`
-        if (receiptWindow) receiptWindow.location.href = url
-        else window.location.assign(url)
-        setSubmitting(false)
+        if (receiptWindow && !receiptWindow.closed) receiptWindow.location.href = receiptUrl
+        else window.location.assign(receiptUrl)
       } else {
-        window.location.assign(selectedPaymentUrl)
+        window.location.assign(RECURRING_CARD_URL)
       }
     } catch (startError) {
       receiptWindow?.close()
       console.error('Não foi possível registrar a solicitação de assinatura:', startError)
-      setError('Não foi possível iniciar o pagamento. Confira as regras do Firestore e tente novamente.')
+      setError('Não foi possível registrar a solicitação. Verifique a conexão e as regras do Firestore e tente novamente.')
+      if (paymentMethod === 'pix') setReceiptFallback(true)
+    } finally {
       setSubmitting(false)
     }
   }
@@ -209,7 +222,8 @@ export default function SubscriptionPage() {
                 type="button"
                 className={`subscription-payment-option ${paymentMethod === 'credit_card' ? 'selected' : ''}`}
                 aria-pressed={paymentMethod === 'credit_card'}
-                onClick={() => setPaymentMethod('credit_card')}
+                disabled={submitting}
+                onClick={() => { setPaymentMethod('credit_card'); setReceiptFallback(false); if (!readError) setError('') }}
               >
                 <span className="subscription-payment-icon" aria-hidden="true">▰</span>
                 <span><strong>Cartão de crédito</strong><small>Cobrança recorrente mensal</small></span>
@@ -219,7 +233,8 @@ export default function SubscriptionPage() {
                 type="button"
                 className={`subscription-payment-option ${paymentMethod === 'pix' ? 'selected' : ''}`}
                 aria-pressed={paymentMethod === 'pix'}
-                onClick={() => setPaymentMethod('pix')}
+                disabled={submitting}
+                onClick={() => { setPaymentMethod('pix'); setReceiptFallback(false); if (!readError) setError('') }}
               >
                 <span className="subscription-payment-icon pix-icon" aria-hidden="true">▦</span>
                 <span><strong>Pix</strong><small>Pagamento mensal manual</small></span>
@@ -228,7 +243,7 @@ export default function SubscriptionPage() {
             </div>
           )}
 
-          {paymentMethod === 'pix' && subscription?.status !== 'active' && (
+          {paymentMethod === 'pix' && !readError && subscription?.status !== 'active' && (
             <div className="subscription-feedback info">
               Escaneie o QR Code no aplicativo do seu banco, confira o destinatário e o valor de R$ 29,90. Depois, envie o comprovante pelo WhatsApp. A renovação não é automática.
             </div>
@@ -241,11 +256,13 @@ export default function SubscriptionPage() {
 
           {!configurationReady && subscription?.status !== 'active' && (
             <div className="subscription-feedback warning">
-              Esta forma de pagamento ainda não está configurada. O administrador precisa conferir o preço mensal e a configuração do WhatsApp ou do link de cartão.
+              {paymentMethod === 'pix'
+                ? 'Número de WhatsApp inválido ou ausente. Confira NEXT_PUBLIC_WHATSAPP_NUMBER.'
+                : 'Link de cartão ausente ou inválido. Confira NEXT_PUBLIC_PAGBANK_RECURRING_URL.'}
             </div>
           )}
 
-          {paymentMethod === 'pix' && subscription?.status !== 'active' && (
+          {paymentMethod === 'pix' && !readError && subscription?.status !== 'active' && (
             <div className="subscription-pix-panel">
               <strong>Pagamento via Pix — R$ 29,90</strong>
               {/* Imagem original fornecida pelo administrador, sem alteração do QR Code. */}
@@ -258,8 +275,19 @@ export default function SubscriptionPage() {
             </div>
           )}
           {error && <div className="subscription-feedback error" role="alert">{error}</div>}
+          {readError && (
+            <button className="subscription-primary-button" type="button" onClick={() => { setLoading(true); setRetry(n => n + 1) }}>
+              Tentar consultar assinatura novamente
+            </button>
+          )}
+          {(receiptFallback || readError) && paymentMethod === 'pix' && receiptUrl && (
+            <div className="subscription-feedback warning">
+              Já efetuou o Pix? <a href={receiptUrl} target="_blank" rel="noopener noreferrer">Envie o comprovante ao suporte pelo WhatsApp</a>.
+              A solicitação ainda não foi confirmada no sistema.
+            </div>
+          )}
 
-          {subscription?.status !== 'active' && (
+          {paymentMethod === 'credit_card' && !readError && subscription?.status !== 'active' && (
             <button className="subscription-primary-button" type="button" onClick={() => void startSubscription()} disabled={!canStart || submitting}>
               {submitting ? 'Preparando pagamento…' : 'Continuar com cartão'}
               {!submitting && <span aria-hidden="true">→</span>}
