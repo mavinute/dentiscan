@@ -30,7 +30,8 @@ type SubscriptionRecord = {
 }
 
 const RECURRING_CARD_URL = (process.env.NEXT_PUBLIC_PAGBANK_RECURRING_URL ?? '').trim()
-const WHATSAPP_NUMBER = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '').replace(/\D/g, '')
+// Destinatário exclusivo dos comprovantes de assinatura (formato internacional, sem +).
+const WHATSAPP_NUMBER = '5586981353413'
 // Valor fixo do QR Code fornecido para este plano. O Firestore valida o mesmo valor.
 const PRICE_CENTS = 2990
 
@@ -69,7 +70,14 @@ export default function SubscriptionPage() {
     || ['pending_payment', 'canceled', 'expired', 'past_due'].includes(subscription.status))
   const receiptUrl = user && whatsappReady
     ? 'https://wa.me/' + WHATSAPP_NUMBER + '?text=' + encodeURIComponent(
-        'Olá! Segue o comprovante do Pix de R$ 29,90 da assinatura Dentiscan. E-mail: ' + (user.email ?? '') + '.')
+        [
+          'Olá! Segue o comprovante do Pix de ' + formatPrice(PRICE_CENTS) + ' da assinatura Dentiscan.',
+          '',
+          'Nome: ' + (user.displayName?.trim() || 'Não informado'),
+          'E-mail: ' + (user.email?.trim() || 'Não informado'),
+          '',
+          'Solicito a confirmação do pagamento e a liberação do acesso.',
+        ].join('\n'))
     : ''
 
   useEffect(() => {
@@ -257,7 +265,7 @@ export default function SubscriptionPage() {
           {!configurationReady && subscription?.status !== 'active' && (
             <div className="subscription-feedback warning">
               {paymentMethod === 'pix'
-                ? 'Número de WhatsApp inválido ou ausente. Confira NEXT_PUBLIC_WHATSAPP_NUMBER.'
+                ? 'Número de WhatsApp de comprovantes inválido. Entre em contato com o suporte.'
                 : 'Link de cartão ausente ou inválido. Confira NEXT_PUBLIC_PAGBANK_RECURRING_URL.'}
             </div>
           )}
